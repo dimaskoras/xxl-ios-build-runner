@@ -1,2 +1,3 @@
-# xxl-ios-build-runner
-Build-only workflow. App source and outputs remain private.
+# iOS build runner
+
+This repository contains only a manually started build workflow. App source, images, build logs, test screenshots and IPA outputs are kept in a separate private repository.
