@@ -22,7 +22,7 @@ jobs:
           set -eu
           [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           mkdir -p ~/.ssh
-          curl -fsSL https://api.github.com/meta | python3 -c 'import json,sys; print("\n".join("github.com "+k for k in json.load(sys.stdin)["ssh_keys"]))' > ~/.ssh/known_hosts
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > ~/.ssh/known_hosts
           printf '%s\n' "$SOURCE_KEY" > ~/.ssh/xxl_build
           chmod 600 ~/.ssh/xxl_build
           echo 'GIT_SSH_COMMAND=ssh -i ~/.ssh/xxl_build -o IdentitiesOnly=yes' >> "$GITHUB_ENV"
