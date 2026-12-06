@@ -1,0 +1,55 @@
+name: Private iOS build
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: Private source commit SHA
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      SOURCE_REPOSITORY: ${{ secrets.SOURCE_REPOSITORY }}
+      SOURCE_KEY: ${{ secrets.SOURCE_KEY }}
+      SOURCE_COMMIT: ${{ inputs.source_commit }}
+    steps:
+      - name: Fetch private source
+        shell: bash
+        run: |
+          set -eu
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          mkdir -p ~/.ssh
+          curl -fsSL https://api.github.com/meta | python3 -c 'import json,sys; print("\n".join("github.com "+k for k in json.load(sys.stdin)["ssh_keys"]))' > ~/.ssh/known_hosts
+          printf '%s\n' "$SOURCE_KEY" > ~/.ssh/xxl_build
+          chmod 600 ~/.ssh/xxl_build
+          echo 'GIT_SSH_COMMAND=ssh -i ~/.ssh/xxl_build -o IdentitiesOnly=yes' >> "$GITHUB_ENV"
+          export GIT_SSH_COMMAND='ssh -i ~/.ssh/xxl_build -o IdentitiesOnly=yes'
+          git clone --quiet "$SOURCE_REPOSITORY" source
+          git -C source checkout --quiet "$SOURCE_COMMIT"
+      - name: Build and verify privately
+        shell: bash
+        run: |
+          cd source
+          bash scripts/ci_ios_build.sh > "$RUNNER_TEMP/private-build.log" 2>&1
+      - name: Save outputs to the private repository
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p output
+          cd output
+          git init -q
+          git remote add origin "$SOURCE_REPOSITORY"
+          if git fetch -q origin codex/ios-build-artifacts 2>/dev/null; then
+            git checkout -q -B codex/ios-build-artifacts FETCH_HEAD
+          else
+            git checkout -q --orphan codex/ios-build-artifacts
+          fi
+          cp "$RUNNER_TEMP/private-build.log" private-build.log 2>/dev/null || true
+          cp -R ../source/artifacts/. . 2>/dev/null || true
+          git add -A
+          git -c user.name='iOS build' -c user.email='build@localhost' commit -qm 'Update private build outputs [skip ci]'
+          git push -q origin HEAD:codex/ios-build-artifacts
