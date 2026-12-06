@@ -48,6 +48,8 @@ jobs:
           else
             git checkout -q --orphan codex/ios-build-artifacts
           fi
+          [[ "$(git rev-parse --show-toplevel)" == "$GITHUB_WORKSPACE/output" ]]
+          git rm -rf --ignore-unmatch . >/dev/null
           cp "$RUNNER_TEMP/private-build.log" private-build.log 2>/dev/null || true
           cp -R ../source/artifacts/. . 2>/dev/null || true
           git add -A
