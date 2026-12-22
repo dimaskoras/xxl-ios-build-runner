@@ -33,12 +33,40 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Build and test
+      - name: Build
         run: |
           cd source
           export GITHUB_WORKSPACE="$PWD"
           ruby -ryaml -e 'YAML.load_file(".github/workflows/ios.yml")["jobs"]["build"]["steps"].each { |s| next unless s["run"]; puts "( cd " + s.fetch("working-directory",".") + "\n" + s["run"] + "\n)" }' > "$RUNNER_TEMP/tasks.sh"
+          sed -n '/^DEVICE_ID=/,$p' "$RUNNER_TEMP/tasks.sh" > "$RUNNER_TEMP/test.sh"
+          sed -i '' '/^DEVICE_ID=/,$d' "$RUNNER_TEMP/tasks.sh"
+          echo ':' >> "$RUNNER_TEMP/tasks.sh"
+          echo ')' >> "$RUNNER_TEMP/tasks.sh"
           bash -eo pipefail "$RUNNER_TEMP/tasks.sh" > "$RUNNER_TEMP/log" 2>&1
+      - name: Encrypt release
+        if: success()
+        env:
+          CERT: ${{ secrets.CAMPUS_CERT }}
+        run: |
+          mkdir -p release
+          cp "$RUNNER_TEMP/log" release/ || true
+          if [ -d "$RUNNER_TEMP/Views.xcresult" ] && [ ! -d source/previews ]; then xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Views.xcresult" --output-path source/previews >/dev/null 2>&1 || true; fi
+          cp -R source/artifacts release/
+          printf '%s\n' "$CERT" > "$RUNNER_TEMP/build.crt"
+          tar czf "$RUNNER_TEMP/out.tgz" -C release .
+          "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes256 -in "$RUNNER_TEMP/out.tgz" -outform DER -out package.bin "$RUNNER_TEMP/build.crt"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: package
+          path: package.bin
+          retention-days: 1
+
+      - name: Test
+        run: |
+          cd source
+          export GITHUB_WORKSPACE="$PWD"
+          (echo '( cd ios'; cat "$RUNNER_TEMP/test.sh") | bash -eo pipefail >> "$RUNNER_TEMP/log" 2>&1
       - name: Encrypt results
         if: always()
         env:
