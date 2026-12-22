@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 38
     env:
       SOURCE_REPOSITORY: ${{ secrets.CAMPUS_SOURCE }}
@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: '22'
       - name: Prepare
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           cd source
           export GITHUB_WORKSPACE="$PWD"
@@ -97,5 +97,6 @@ jobs:
           name: output
           path: result.bin
           retention-days: 1
+
 
 
