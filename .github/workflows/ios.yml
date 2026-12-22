@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       SOURCE_REPOSITORY: ${{ secrets.CAMPUS_SOURCE }}
@@ -33,7 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Build
+      - name: Prepare
+        timeout-minutes: 5
         run: |
           cd source
           export GITHUB_WORKSPACE="$PWD"
@@ -42,7 +43,17 @@ jobs:
           sed -i '' '/^DEVICE_ID=/,$d' "$RUNNER_TEMP/tasks.sh"
           echo ':' >> "$RUNNER_TEMP/tasks.sh"
           echo ')' >> "$RUNNER_TEMP/tasks.sh"
-          bash -eo pipefail "$RUNNER_TEMP/tasks.sh" > "$RUNNER_TEMP/log" 2>&1
+          awk '/^xcodebuild / {n=1} n {print}' "$RUNNER_TEMP/tasks.sh" > "$RUNNER_TEMP/compile.sh"
+          sed -i '' '/^xcodebuild /,$d' "$RUNNER_TEMP/tasks.sh"
+          echo ':' >> "$RUNNER_TEMP/tasks.sh"
+          echo ')' >> "$RUNNER_TEMP/tasks.sh"
+          HOMEBREW_NO_AUTO_UPDATE=1 bash -eo pipefail "$RUNNER_TEMP/tasks.sh" > "$RUNNER_TEMP/log" 2>&1
+      - name: Compile
+        timeout-minutes: 8
+        run: |
+          cd source
+          export GITHUB_WORKSPACE="$PWD"
+          (echo '( cd ios'; cat "$RUNNER_TEMP/compile.sh") | bash -eo pipefail >> "$RUNNER_TEMP/log" 2>&1
       - name: Encrypt release
         if: success()
         env:
@@ -63,6 +74,7 @@ jobs:
           retention-days: 1
 
       - name: Test
+        timeout-minutes: 12
         run: |
           cd source
           export GITHUB_WORKSPACE="$PWD"
