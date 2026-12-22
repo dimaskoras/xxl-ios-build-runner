@@ -38,22 +38,31 @@ jobs:
         run: |
           cd source
           export GITHUB_WORKSPACE="$PWD"
-          ruby -ryaml -e 'YAML.load_file(".github/workflows/ios.yml")["jobs"]["build"]["steps"].each { |s| next unless s["run"]; puts "( cd " + s.fetch("working-directory",".") + "\n" + s["run"] + "\n)" }' > "$RUNNER_TEMP/tasks.sh"
-          sed -n '/^DEVICE_ID=/,$p' "$RUNNER_TEMP/tasks.sh" > "$RUNNER_TEMP/test.sh"
-          sed -i '' '/^DEVICE_ID=/,$d' "$RUNNER_TEMP/tasks.sh"
-          echo ':' >> "$RUNNER_TEMP/tasks.sh"
-          echo ')' >> "$RUNNER_TEMP/tasks.sh"
-          awk '/^xcodebuild / {n=1} n {print}' "$RUNNER_TEMP/tasks.sh" > "$RUNNER_TEMP/compile.sh"
-          sed -i '' '/^xcodebuild /,$d' "$RUNNER_TEMP/tasks.sh"
-          echo ':' >> "$RUNNER_TEMP/tasks.sh"
-          echo ')' >> "$RUNNER_TEMP/tasks.sh"
-          HOMEBREW_NO_AUTO_UPDATE=1 bash -eo pipefail "$RUNNER_TEMP/tasks.sh" > "$RUNNER_TEMP/log" 2>&1
+          curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/tool.zip"
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/tool.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/tool.zip" -d "$RUNNER_TEMP/tool"
+          TOOL=$(find "$RUNNER_TEMP/tool" -name xcodegen -type f | head -1)
+          test -n "$TOOL"
+          chmod +x "$TOOL"
+          export PATH="$(dirname "$TOOL"):$PATH"
+          xcodegen --version
+          ruby -ryaml -e '
+            phase = "prepare"
+            YAML.load_file(".github/workflows/ios.yml")["jobs"]["build"]["steps"].each do |s|
+              next unless s["run"]
+              cmd = s["run"].gsub("brew install xcodegen", "xcodegen --version")
+              phase = "compile" if cmd.include?("xcodebuild -jobs") && phase=="prepare"
+              phase = "test" if cmd.include?("DEVICE_ID=")
+              File.open(ENV.fetch("RUNNER_TEMP") + "/" + phase + ".sh","a") { |f| f.puts "( cd " + s.fetch("working-directory",".") + "\n" + cmd + "\n)" }
+            end'
+          bash -eo pipefail "$RUNNER_TEMP/prepare.sh" </dev/null > "$RUNNER_TEMP/log" 2>&1
       - name: Compile
         timeout-minutes: 14
         run: |
           cd source
           export GITHUB_WORKSPACE="$PWD"
-          (echo '( cd ios'; cat "$RUNNER_TEMP/compile.sh") | bash -eo pipefail >> "$RUNNER_TEMP/log" 2>&1
+          bash -eo pipefail "$RUNNER_TEMP/compile.sh" </dev/null >> "$RUNNER_TEMP/log" 2>&1
+          test -s artifacts/Geomag-Sideloadly.ipa
       - name: Encrypt release
         if: success()
         env:
@@ -78,7 +87,7 @@ jobs:
         run: |
           cd source
           export GITHUB_WORKSPACE="$PWD"
-          (echo '( cd ios'; cat "$RUNNER_TEMP/test.sh") | bash -eo pipefail >> "$RUNNER_TEMP/log" 2>&1
+          bash -eo pipefail "$RUNNER_TEMP/test.sh" </dev/null >> "$RUNNER_TEMP/log" 2>&1
       - name: Encrypt results
         if: always()
         env:
