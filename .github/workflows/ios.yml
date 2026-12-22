@@ -9,8 +9,8 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 30
+    runs-on: macos-26
+    timeout-minutes: 38
     env:
       SOURCE_REPOSITORY: ${{ secrets.CAMPUS_SOURCE }}
       SOURCE_KEY: ${{ secrets.CAMPUS_READ }}
@@ -49,7 +49,7 @@ jobs:
           echo ')' >> "$RUNNER_TEMP/tasks.sh"
           HOMEBREW_NO_AUTO_UPDATE=1 bash -eo pipefail "$RUNNER_TEMP/tasks.sh" > "$RUNNER_TEMP/log" 2>&1
       - name: Compile
-        timeout-minutes: 8
+        timeout-minutes: 14
         run: |
           cd source
           export GITHUB_WORKSPACE="$PWD"
@@ -61,7 +61,7 @@ jobs:
         run: |
           mkdir -p release
           cp "$RUNNER_TEMP/log" release/ || true
-          if [ -d "$RUNNER_TEMP/Views.xcresult" ] && [ ! -d source/previews ]; then xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Views.xcresult" --output-path source/previews >/dev/null 2>&1 || true; fi
+          if [ -d "$RUNNER_TEMP/Views.xcresult" ] && [ ! -d source/previews/tests ]; then xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Views.xcresult" --output-path source/previews/tests >/dev/null 2>&1 || true; fi
           cp -R source/artifacts release/
           printf '%s\n' "$CERT" > "$RUNNER_TEMP/build.crt"
           tar czf "$RUNNER_TEMP/out.tgz" -C release .
@@ -86,7 +86,7 @@ jobs:
         run: |
           mkdir -p results
           cp "$RUNNER_TEMP/log" results/ || true
-          if [ -d "$RUNNER_TEMP/Views.xcresult" ] && [ ! -d source/previews ]; then xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Views.xcresult" --output-path source/previews >/dev/null 2>&1 || true; fi
+          if [ -d "$RUNNER_TEMP/Views.xcresult" ] && [ ! -d source/previews/tests ]; then xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Views.xcresult" --output-path source/previews/tests >/dev/null 2>&1 || true; fi
           cp -R source/artifacts source/previews results/ || true
           printf '%s\n' "$CERT" > "$RUNNER_TEMP/build.crt"
           tar czf "$RUNNER_TEMP/out.tgz" -C results .
@@ -97,4 +97,5 @@ jobs:
           name: output
           path: result.bin
           retention-days: 1
+
 
